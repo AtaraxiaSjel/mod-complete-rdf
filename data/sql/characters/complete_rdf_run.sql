@@ -1,0 +1,16 @@
+CREATE TABLE IF NOT EXISTS `complete_rdf_run` (
+  `guid` INT UNSIGNED NOT NULL,
+  `dungeon_id` INT UNSIGNED NOT NULL,
+  `random_queue` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `map_id` SMALLINT UNSIGNED NOT NULL,
+  `instance_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `return_map` SMALLINT UNSIGNED NOT NULL,
+  `return_x` FLOAT NOT NULL,
+  `return_y` FLOAT NOT NULL,
+  `return_z` FLOAT NOT NULL,
+  `return_o` FLOAT NOT NULL,
+  `prev_difficulty` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `completed` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `fill_bots` TEXT NOT NULL,
+  PRIMARY KEY (`guid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
