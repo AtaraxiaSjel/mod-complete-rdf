@@ -8,14 +8,13 @@
 #include "RandomPlayerbotMgr.h"
 #include "Containers.h"
 #include "World.h"
+#include "WorldSession.h"
 #include <algorithm>
 
 namespace CompleteRdf
 {
     namespace
     {
-        // Premade spec names (Playerbots.PremadeSpecName.<class>.<n>) that fit each role, matched as substrings of the
-        // configured name alongside "pve".
         std::vector<char const*> SpecKeywords(uint8 classId, uint8 role)
         {
             switch (classId)
@@ -37,7 +36,7 @@ namespace CompleteRdf
                         return { "bear" };
                     return role == ROLE_HEAL ? std::vector<char const*>{ "resto" } : std::vector<char const*>{ "cat", "balance" };
                 default:
-                    return { "" };   // pure dps classes: any pve spec
+                    return { "" };
             }
         }
 
@@ -67,11 +66,9 @@ namespace CompleteRdf
             return member->getClass() == CLASS_DRUID && AiFactory::GetPlayerSpecTab(member) == DRUID_TAB_FERAL;
         }
 
-        // Respec and re-gear in the order the `talents spec` + `autogear` + `maintenance` chat commands use, at the
-        // gear ceiling addclass applied when the bot was pulled from the pool.
-        void Respec(Player* human, Player* bot, int specNo)
+        void Respec(Player* owner, Player* bot, int specNo)
         {
-            uint32 gearScore = PlayerbotAI::GetMixedGearScore(human, true, false, 12) *
+            uint32 gearScore = PlayerbotAI::GetMixedGearScore(owner, true, false, 12) *
                                sPlayerbotAIConfig.AutoInitEquipLevelLimitRatio;
             if (!gearScore)
                 gearScore = 1;
@@ -85,7 +82,6 @@ namespace CompleteRdf
                 factory.ApplyEnchantAndGemsNew();
             if (bot->getClass() == CLASS_HUNTER)
                 factory.InitPet();
-            // The re-gear can swap the ranged weapon; reload ammo for whatever is equipped now.
             factory.InitAmmo();
         }
     }
@@ -139,7 +135,6 @@ namespace CompleteRdf
 
     uint8 RolesForSpecTab(uint8 classId, uint8 tab)
     {
-        // Mirrors PlayerbotAI::IsTank / IsHeal with bySpec, minus the live checks (bear form, frost presence).
         switch (classId)
         {
             case CLASS_WARRIOR:
@@ -163,7 +158,6 @@ namespace CompleteRdf
     {
         if (PlayerbotAI::IsHeal(member, true))
             return ROLE_HEAL;
-        // A feral druid swaps between bear and cat without a respec.
         if (IsFeral(member))
             return ROLE_TANK | ROLE_DPS;
         if (PlayerbotAI::IsTank(member, true))
@@ -185,22 +179,28 @@ namespace CompleteRdf
         return (SpecRoles(member) & role) != 0;
     }
 
-    MemberKind KindOf(Player* human, Player* member)
+    bool IsHumanPlayer(Player* member)
     {
-        if (member == human)
+        return member && !GET_PLAYERBOT_AI(member) && member->GetSession() && !member->GetSession()->IsHeadless();
+    }
+
+    MemberKind KindOf(Player* viewer, Player* member)
+    {
+        if (member == viewer)
             return KIND_SELF;
-        if (!GET_PLAYERBOT_AI(member))
-            return KIND_OTHER;
+        if (IsHumanPlayer(member))
+            return KIND_PLAYER;
         if (sRandomPlayerbotMgr.IsAddclassBot(member))
             return KIND_POOL;
         return KIND_ALT;
     }
 
-    uint8 AllowedRoles(Player* human, Player* member)
+    uint8 AllowedRoles(Player* viewer, Player* member)
     {
-        switch (KindOf(human, member))
+        switch (KindOf(viewer, member))
         {
             case KIND_SELF:
+            case KIND_PLAYER:
             case KIND_POOL:
                 return ClassRoles(member->getClass());
             default:
@@ -251,7 +251,6 @@ namespace CompleteRdf
             candidate.assigned = candidate.chosen;
         }
 
-        // Least flexible members pick first, so a pure dps class never loses the last dps slot to a hybrid.
         std::vector<RoleCandidate*> autos;
         for (RoleCandidate& candidate : candidates)
             if (candidate.assigned == ROLE_AUTO)
@@ -309,7 +308,7 @@ namespace CompleteRdf
         return fresh;
     }
 
-    bool ApplyBotRole(Player* human, Player* bot, uint8 role, SpecFix fix, std::string& error)
+    bool ApplyBotRole(Player* owner, Player* bot, uint8 role, SpecFix fix, std::string& error)
     {
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
         if (!botAI)
@@ -334,7 +333,7 @@ namespace CompleteRdf
                 return false;
             }
 
-            Respec(human, bot, specNo);
+            Respec(owner, bot, specNo);
             botAI->ResetStrategies();
         }
 

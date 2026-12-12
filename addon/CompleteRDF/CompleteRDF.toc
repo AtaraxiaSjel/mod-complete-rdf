@@ -1,8 +1,8 @@
 ## Interface: 30300
 ## Title: CompleteRDF
-## Notes: Single-player Dungeon Finder for AzerothCore with mod-complete-rdf and playerbots.
+## Notes: Solo & Co-op Dungeon Finder for AzerothCore with mod-complete-rdf, playerbots, and group scaling.
 ## Author: mod-complete-rdf
-## Version: 1.0
+## Version: 2.0
 ## SavedVariablesPerCharacter: CompleteRDFDB
 
 CompleteRDF.lua

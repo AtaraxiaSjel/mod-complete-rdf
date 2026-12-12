@@ -45,7 +45,6 @@ namespace CompleteRdf
     std::vector<AltInfo> ListAlts(Player* player)
     {
         std::vector<AltInfo> alts;
-
         QueryResult result = CharacterDatabase.Query(
             "SELECT guid, name, race, class, level, activeTalentGroup FROM characters "
             "WHERE account = {} AND guid <> {} AND online = 0",
@@ -54,7 +53,7 @@ namespace CompleteRdf
             return alts;
 
         bool const crossFaction = sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP);
-        std::unordered_map<uint32, uint8> activeGroup;   // guid counter -> active talent group
+        std::unordered_map<uint32, uint8> activeGroup;
         std::unordered_map<uint32, std::size_t> index;
 
         do
@@ -119,7 +118,6 @@ namespace CompleteRdf
             std::array<uint32, 3> const spent = points.count(alt.guid.GetCounter()) ?
                 points[alt.guid.GetCounter()] : std::array<uint32, 3>{ 0, 0, 0 };
 
-            // Same tie-break as AiFactory::GetPlayerSpecTab: the first tab with the most points.
             if (alt.level >= MIN_TALENT_LEVEL && spent[0] + spent[1] + spent[2] > 0)
             {
                 alt.specTab = 0;

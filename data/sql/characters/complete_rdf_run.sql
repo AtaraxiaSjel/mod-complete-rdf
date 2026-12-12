@@ -1,7 +1,10 @@
 CREATE TABLE IF NOT EXISTS `complete_rdf_run` (
   `guid` INT UNSIGNED NOT NULL,
+  `run_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `is_leader` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `dungeon_id` INT UNSIGNED NOT NULL,
   `random_queue` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `difficulty_tier` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `map_id` SMALLINT UNSIGNED NOT NULL,
   `instance_id` INT UNSIGNED NOT NULL DEFAULT 0,
   `return_map` SMALLINT UNSIGNED NOT NULL,
@@ -12,5 +15,7 @@ CREATE TABLE IF NOT EXISTS `complete_rdf_run` (
   `prev_difficulty` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `completed` TINYINT UNSIGNED NOT NULL DEFAULT 0,
   `fill_bots` TEXT NOT NULL,
-  PRIMARY KEY (`guid`)
+  `owned_alts` VARCHAR(512) NOT NULL DEFAULT '',
+  PRIMARY KEY (`guid`),
+  KEY `idx_complete_rdf_run_id` (`run_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

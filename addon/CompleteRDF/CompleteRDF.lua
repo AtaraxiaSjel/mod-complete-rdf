@@ -3,14 +3,26 @@
 
 CompleteRDF = {
     PREFIX = "CRDF",
-    dungeons = {},          -- ordered list of { id, min, max, target, exp, heroic, lock, name }
+    dungeons = {},          -- ordered list of { id, min, max, target, exp, heroic, lock, blocker, name }
     dungeonById = {},
+    tiers = {               -- difficulty tiers synced from server config
+        { id = 0, name = "Standard", hp = 1.0, dmg = 1.0 },
+        { id = 1, name = "Veteran",  hp = 1.35, dmg = 1.2 },
+        { id = 2, name = "Heroic+",  hp = 1.75, dmg = 1.45 },
+        { id = 3, name = "Mythic",   hp = 2.35, dmg = 1.75 },
+    },
     progressionActive = false,
+    scalingActive = true,
     party = {},             -- { guid, class, level, kind, allowed, chosen, assigned, name }
-    alts = {},              -- offline characters on the account: { guid, class, level, tab, roles, name }
-    fills = {},             -- alt guid -> role it fills (absent = addclass pool)
-    need = { tanks = 0, healers = 0, dps = 0, offline = 0, error = "" },
-    state = { phase = 0, dungeonId = 0, filled = 0, toFill = 0, random = false, heroic = false, hasWing = false, name = "" },
+    alts = {},              -- local player's offline characters: { guid, class, level, tab, roles, name }
+    fills = {},             -- { altGuid, ownerGuid, role, class, level, tab, ownerName, altName }
+    fillByAltGuid = {},
+    need = { tanks = 0, healers = 0, dps = 0, offline = 0, allowMemberAlts = true, isLeader = true, error = "" },
+    state = {
+        phase = 0, dungeonId = 0, filled = 0, toFill = 0, random = false, heroic = false,
+        hasWing = false, outside = false, tier = 0, readyAccepted = 0, readyTotal = 1,
+        selfAccepted = false, isLeader = true, humanCount = 1, name = "",
+    },
     listeners = {},
 }
 
@@ -29,14 +41,13 @@ S.ROLE_TANK = 1
 S.ROLE_HEAL = 2
 S.ROLE_DPS  = 4
 
-S.KIND_SELF  = 0
-S.KIND_ALT   = 1
-S.KIND_POOL  = 2
-S.KIND_OTHER = 3
+S.KIND_SELF   = 0
+S.KIND_ALT    = 1
+S.KIND_POOL   = 2
+S.KIND_PLAYER = 3
 
 S.EXPANSIONS = { [0] = "Classic", [1] = "Burning Crusade", [2] = "Wrath of the Lich King" }
 
--- Talent tab names per class id, for the alt picker.
 S.SPEC_NAMES = {
     [1] = { [0] = "Arms", "Fury", "Protection" },
     [2] = { [0] = "Holy", "Protection", "Retribution" },
@@ -55,13 +66,12 @@ S.CLASS_TOKENS = {
     [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE", [9] = "WARLOCK", [11] = "DRUID",
 }
 
--- Lock codes: the core Dungeon Finder's own plus the module's.
 S.LOCK_TEXT = {
     [1] = "Requires a higher expansion",
-    [2] = "Your level is too low",
-    [3] = "Your level is too high",
-    [4] = "Your item level is too low",
-    [5] = "Your item level is too high",
+    [2] = "Level is too low",
+    [3] = "Level is too high",
+    [4] = "Item level is too low",
+    [5] = "Item level is too high",
     [6] = "Locked (heroic lockout or disabled)",
     [1001] = "Attunement level too low",
     [1002] = "Attunement level too high",
@@ -69,7 +79,7 @@ S.LOCK_TEXT = {
     [1025] = "Requires an item (key)",
     [1031] = "Not in season",
     [1034] = "Requires an achievement",
-    [2000] = "Your individual progression tier hasn't unlocked this",
+    [2000] = "Individual progression tier hasn't unlocked this",
     [2001] = "No entrance known",
 }
 
@@ -87,7 +97,6 @@ local DEFAULTS = {
 -- ---------------------------------------------------------------------------------------------------------------
 -- Helpers
 
--- Splits `text` on the plain character `sep`. With `limit`, the last field keeps the rest of the text.
 function S.Split(text, sep, limit)
     local out = {}
     if not text or text == "" then
@@ -130,7 +139,6 @@ function S:Send(command, payload)
     SendAddonMessage(self.PREFIX, message, "WHISPER", UnitName("player"))
 end
 
--- Sends `ids` as QSEL chunks so a long selection never exceeds the addon message limit.
 function S:SendSelection(ids)
     self:Send("QSELB")
     local chunk = {}
@@ -160,9 +168,12 @@ function S:SetRole(guid, role)
     self:Send("ROLE", tostring(guid) .. "," .. tostring(role))
 end
 
--- Puts alt `newGuid` (0 = the addclass pool) into an auto-fill slot of `role`, replacing `oldGuid` (0 = none).
 function S:SetFill(role, oldGuid, newGuid)
     self:Send("FILL", tostring(role) .. "," .. tostring(oldGuid or 0) .. "," .. tostring(newGuid or 0))
+end
+
+function S:SetTier(tier)
+    self:Send("TIER", tostring(tier or 0))
 end
 
 function S:FindAlt(guid)
@@ -172,6 +183,15 @@ function S:FindAlt(guid)
         end
     end
     return nil
+end
+
+function S:GetTierInfo(tierId)
+    for _, tier in ipairs(self.tiers) do
+        if tier.id == tierId then
+            return tier
+        end
+    end
+    return self.tiers[1] or { id = 0, name = "Standard", hp = 1.0, dmg = 1.0 }
 end
 
 function S:ExpansionMask()
@@ -205,7 +225,8 @@ function S:Queue()
         self:SendSelection(ids)
     end
     local heroic = CompleteRDFDB.heroic and "1" or "0"
-    self:Send("QUEUE", (random and "1" or "0") .. "," .. heroic .. "," .. self:ExpansionMask())
+    local tier = tostring(self.state.tier or 0)
+    self:Send("QUEUE", (random and "1" or "0") .. "," .. heroic .. "," .. self:ExpansionMask() .. "," .. tier)
 end
 
 function S:Accept()
@@ -220,7 +241,6 @@ function S:StartDungeonClear()
     self:Send("DCON")
 end
 
--- A dungeon shows in the list when it matches the expansion and difficulty filters.
 function S:IsVisible(dungeon)
     if not CompleteRDFDB.expansions[dungeon.exp] then
         return false
@@ -241,20 +261,40 @@ local pendingFills
 
 local handlers = {}
 
+handlers.TIERS = function(payload)
+    local list = {}
+    for _, entry in ipairs(S.Split(payload, ";")) do
+        local f = S.Split(entry, ",", 4)
+        if #f == 4 then
+            table.insert(list, {
+                id = tonumber(f[1]) or 0,
+                name = f[2],
+                hp = tonumber(f[3]) or 1.0,
+                dmg = tonumber(f[4]) or 1.0,
+            })
+        end
+    end
+    if #list > 0 then
+        S.tiers = list
+        S:Fire("TIERS")
+    end
+end
+
 handlers.DUNGB = function(payload)
     local fields = S.Split(payload, ",")
     S.progressionActive = fields[2] == "1"
+    S.scalingActive = fields[3] ~= "0"
     pendingDungeons = {}
 end
 
 handlers.DUNG = function(payload)
     pendingDungeons = pendingDungeons or {}
     for _, entry in ipairs(S.Split(payload, ";")) do
-        local f = S.Split(entry, ",", 8)
-        if #f == 8 then
+        local f = S.Split(entry, ",", 9)
+        if #f == 9 then
             table.insert(pendingDungeons, {
                 id = tonumber(f[1]), min = tonumber(f[2]), max = tonumber(f[3]), target = tonumber(f[4]),
-                exp = tonumber(f[5]), heroic = f[6] == "1", lock = tonumber(f[7]), name = f[8],
+                exp = tonumber(f[5]), heroic = f[6] == "1", lock = tonumber(f[7]), blocker = f[8], name = f[9],
             })
         end
     end
@@ -290,11 +330,15 @@ handlers.ALT = function(payload)
 end
 
 handlers.FILLS = function(payload)
-    pendingFills = {}
+    pendingFills = pendingFills or {}
     for _, entry in ipairs(S.Split(payload, ";")) do
-        local f = S.Split(entry, ",")
-        if #f == 2 then
-            pendingFills[tonumber(f[1])] = tonumber(f[2])
+        local f = S.Split(entry, ",", 8)
+        if #f == 8 then
+            table.insert(pendingFills, {
+                altGuid = tonumber(f[1]), ownerGuid = tonumber(f[2]), role = tonumber(f[3]),
+                class = tonumber(f[4]), level = tonumber(f[5]), tab = tonumber(f[6]),
+                ownerName = f[7], altName = f[8],
+            })
         end
     end
 end
@@ -313,32 +357,56 @@ handlers.PARTY = function(payload)
 end
 
 handlers.PARTYE = function(payload)
-    local f = S.Split(payload, ",", 5)
+    local f = S.Split(payload, ",", 7)
     S.party = pendingParty or {}
     S.alts = pendingAlts or {}
     S.fills = pendingFills or {}
+    S.fillByAltGuid = {}
+    for _, fill in ipairs(S.fills) do
+        S.fillByAltGuid[fill.altGuid] = fill
+    end
     pendingParty, pendingAlts, pendingFills = nil, nil, nil
     S.need = {
-        tanks = tonumber(f[1]) or 0, healers = tonumber(f[2]) or 0, dps = tonumber(f[3]) or 0,
-        offline = tonumber(f[4]) or 0, error = f[5] or "",
+        tanks = tonumber(f[1]) or 0,
+        healers = tonumber(f[2]) or 0,
+        dps = tonumber(f[3]) or 0,
+        offline = tonumber(f[4]) or 0,
+        allowMemberAlts = f[5] ~= "0",
+        isLeader = f[6] ~= "0",
+        error = f[7] or "",
     }
     S:Fire("PARTY")
 end
 
 handlers.STATE = function(payload)
-    local f = S.Split(payload, ",", 9)
+    local f = S.Split(payload, ",", 15)
     local previous = S.state.phase
+    local prevSelfAcc = S.state.selfAccepted
+    local prevReadyAcc = S.state.readyAccepted
     S.state = {
-        phase = tonumber(f[1]) or 0, dungeonId = tonumber(f[2]) or 0, filled = tonumber(f[3]) or 0,
-        toFill = tonumber(f[4]) or 0, random = f[5] == "1", heroic = f[6] == "1", hasWing = f[7] == "1",
-        outside = f[8] == "1", name = f[9] or "",
+        phase = tonumber(f[1]) or 0,
+        dungeonId = tonumber(f[2]) or 0,
+        filled = tonumber(f[3]) or 0,
+        toFill = tonumber(f[4]) or 0,
+        random = f[5] == "1",
+        heroic = f[6] == "1",
+        hasWing = f[7] == "1",
+        outside = f[8] == "1",
+        tier = tonumber(f[9]) or 0,
+        readyAccepted = tonumber(f[10]) or 0,
+        readyTotal = tonumber(f[11]) or 1,
+        selfAccepted = f[12] == "1",
+        isLeader = f[13] ~= "0",
+        humanCount = tonumber(f[14]) or 1,
+        name = f[15] or "",
     }
-    S:Fire("STATE", previous)
+    S:Fire("STATE", previous, prevSelfAcc, prevReadyAcc)
 end
 
 handlers.READY = function(payload)
-    local f = S.Split(payload, ",", 4)
-    S:Fire("READY", tonumber(f[1]), tonumber(f[2]) or 0, f[3] == "1", f[4] or "")
+    local f = S.Split(payload, ",", 7)
+    S:Fire("READY", tonumber(f[1]), tonumber(f[2]) or 0, f[3] == "1", tonumber(f[4]) or 0,
+        tonumber(f[5]) or 0, tonumber(f[6]) or 1, f[7] or "")
 end
 
 handlers.COMPLETE = function(payload)
@@ -381,11 +449,11 @@ events:RegisterEvent("PARTY_MEMBERS_CHANGED")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("CHAT_MSG_ADDON")
 
--- Group changes arrive in bursts while bots join; refresh the party once things settle.
 local partyRefreshAt
 events:SetScript("OnUpdate", function()
     if partyRefreshAt and GetTime() >= partyRefreshAt then
         partyRefreshAt = nil
+        S:Send("LIST")
         S:Send("PARTY")
     end
 end)

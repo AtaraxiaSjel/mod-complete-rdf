@@ -10,18 +10,15 @@ namespace CompleteRdf
 {
     namespace
     {
-        constexpr uint32 MAP_MAGISTERS_TERRACE    = 585;
+        constexpr uint32 MAP_MAGISTERS_TERRACE     = 585;
         constexpr uint32 MAP_TRIAL_OF_THE_CHAMPION = 650;
-        constexpr uint32 MAP_FORGE_OF_SOULS       = 632;
-        constexpr uint32 MAP_PIT_OF_SARON         = 658;
-        constexpr uint32 MAP_HALLS_OF_REFLECTION  = 668;
+        constexpr uint32 MAP_FORGE_OF_SOULS        = 632;
+        constexpr uint32 MAP_PIT_OF_SARON          = 658;
+        constexpr uint32 MAP_HALLS_OF_REFLECTION   = 668;
     }
 
     uint8 RequiredProgression(uint32 mapId, uint8 expansion)
     {
-        // Same thresholds as IndividualProgressionPlayer::OnPlayerBeforeTeleport. That gate keys Outland and Northrend
-        // on the instance's parent continent, which misses the Caverns of Time and the Frozen Halls, so the expansion
-        // is the base requirement here.
         uint8 tier = TIER_NONE;
         if (expansion == 1)
             tier = TIER_PRE_TBC;
@@ -60,7 +57,6 @@ namespace CompleteRdf
 #ifdef COMPLETE_RDF_HAS_INDIVIDUAL_PROGRESSION
         if (!sIndividualProgression->enabled || player->IsGameMaster() || !sIndividualProgression->isNormalAccount(player))
             return true;
-
         return sIndividualProgression->hasPassedProgression(player, ProgressionState(tier));
 #else
         return true;

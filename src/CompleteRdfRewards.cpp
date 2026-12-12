@@ -12,7 +12,6 @@ namespace CompleteRdf
 {
     namespace
     {
-        // LFGDungeons.dbc random entries, the keys of lfg_dungeon_rewards.
         constexpr uint32 RANDOM_CLASSIC      = 258;
         constexpr uint32 RANDOM_TBC          = 259;
         constexpr uint32 RANDOM_TBC_HEROIC   = 260;
@@ -35,8 +34,7 @@ namespace CompleteRdf
     {
         RewardResult result;
 
-        // CAIS full restriction: no reward, and the daily stays available, as in LFGMgr::FinishDungeon.
-        if (player->HasPlayerFlag(PLAYER_FLAGS_NO_PLAY_TIME))
+        if (!player || player->HasPlayerFlag(PLAYER_FLAGS_NO_PLAY_TIME))
             return result;
 
         uint32 const randomId = RandomDungeonForLevel(player->GetLevel(), dungeon.heroic);
@@ -48,7 +46,6 @@ namespace CompleteRdf
         if (!quest)
             return result;
 
-        // The reward quests carry the Dungeon Finder daily flag, so "can reward" means "not done today".
         result.firstOfDay = player->CanRewardQuest(quest, false);
         if (!result.firstOfDay)
         {

@@ -1,6 +1,7 @@
 -- Per-dungeon overrides for mod-complete-rdf, keyed by LFGDungeons.dbc id.
 --   enabled = 0 hides the dungeon from Complete RDF.
 --   position_* replaces the core's lfg_dungeon_template entrance (all zero keeps the core one).
+
 CREATE TABLE IF NOT EXISTS `complete_rdf_dungeon_override` (
   `dungeon_id` INT UNSIGNED NOT NULL,
   `enabled` TINYINT UNSIGNED NOT NULL DEFAULT 1,

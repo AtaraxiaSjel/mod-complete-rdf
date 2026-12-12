@@ -1,108 +1,177 @@
 [worldserver]
-
 ###################################################################################################
-#    MOD COMPLETE RDF
+#   MOD COMPLETE RDF (Co-op & Difficulty Scaling Edition)
 #
-#    A single-player Dungeon Finder for one human plus playerbots. Pair it with the CompleteRDF
-#    client addon (modules/mod-complete-rdf/addon/CompleteRDF).
+#   A solo & co-op Dungeon Finder for 1-5 human players plus optional playerbots/alts.
+#   Pair it with the CompleteRDF client addon (modules/mod-complete-rdf/addon/CompleteRDF).
 ###################################################################################################
 
 #
-#    CompleteRDF.Enable
-#        Description: Enable Complete RDF.
-#        Default:     1 (Enabled)
-#                     0 (Disabled)
-#
+#   CompleteRDF.Enable
+#       Description: Enable Complete RDF.
+#       Default:     1 (Enabled)
+#                    0 (Disabled)
 
 CompleteRDF.Enable = 1
 
 #
-#    CompleteRDF.FillTimeoutSec
-#        Description: How long to wait for addclass bots to log in and join the party
-#                     before the queue is abandoned.
-#        Default:     60
-#
+#   CompleteRDF.FillTimeoutSec
+#       Description: How long to wait for addclass bots and alts to log in and join the party
+#                    before the queue is abandoned.
+#       Default:     60
 
 CompleteRDF.FillTimeoutSec = 60
 
 #
-#    CompleteRDF.ReadyTimeoutSec
-#        Description: How long the "dungeon is ready" prompt stays open before the queue
-#                     is cancelled. 0 keeps it open until you answer.
-#        Default:     0
-#
+#   CompleteRDF.ReadyTimeoutSec
+#       Description: How long the "dungeon is ready" prompt stays open before the queue is
+#                    cancelled if one or more human players have not accepted. 0 keeps it open
+#                    until everyone answers.
+#       Default:     0
 
 CompleteRDF.ReadyTimeoutSec = 0
 
 #
-#    CompleteRDF.ReleaseFillBots
-#        Description: Log out the addclass bots that were added to fill the party when the
-#                     run ends or the queue is cancelled.
-#        Default:     1 (Enabled)
-#                     0 (Disabled - they stay in your party)
-#
+#   CompleteRDF.ReleaseFillBots
+#       Description: Log out the addclass bots and alts that were added to fill the party when
+#                    the run ends, a participant leaves, or the queue is cancelled.
+#       Default:     1 (Enabled)
+#                    0 (Disabled - they stay in your party)
 
 CompleteRDF.ReleaseFillBots = 1
 
 #
-#    CompleteRDF.ResetInstanceBeforeRun
-#        Description: Drop the party's non-permanent bind to the chosen dungeon before
-#                     teleporting in, so every run starts in a fresh instance.
-#        Default:     1 (Enabled)
-#                     0 (Disabled)
-#
+#   CompleteRDF.ResetInstanceBeforeRun
+#       Description: Drop non-permanent binds to the chosen dungeon for party members before
+#                    teleporting in, so every run starts in a fresh instance.
+#       Default:     1 (Enabled)
+#                    0 (Disabled)
 
 CompleteRDF.ResetInstanceBeforeRun = 1
 
 #
-#    CompleteRDF.RewardSpecificRuns
-#        Description: Grant the Dungeon Finder reward for specific-dungeon queues as well as
-#                     random queues. The reward always follows your level, not the dungeon's.
-#        Default:     1 (Enabled)
-#                     0 (Disabled - only random queues are rewarded)
-#
+#   CompleteRDF.RewardSpecificRuns
+#       Description: Grant the Dungeon Finder reward for specific-dungeon queues as well as
+#                    random queues. Each human receives a reward matching their own level.
+#       Default:     1 (Enabled)
+#                    0 (Disabled - only random queues are rewarded)
 
 CompleteRDF.RewardSpecificRuns = 1
 
 #
-#    CompleteRDF.NativeRewardPopup
-#        Description: Also send the client's built-in "Dungeon Completed" reward popup.
-#        Default:     1 (Enabled)
-#                     0 (Disabled - only the addon's reward panel is shown)
-#
+#   CompleteRDF.NativeRewardPopup
+#       Description: Also send the client's built-in "Dungeon Completed" reward popup.
+#       Default:     1 (Enabled)
+#                    0 (Disabled - only the addon's reward panel is shown)
 
 CompleteRDF.NativeRewardPopup = 1
 
 #
-#    CompleteRDF.DungeonClear.SetWing
-#        Description: When mod-dungeon-clear is installed, tell it which wing the party queued
-#                     for (lbrs/ubrs, brd-db/brd-uc, mara-*) once everyone is inside. The clear
-#                     itself is never started automatically.
-#        Default:     1 (Enabled)
-#                     0 (Disabled)
-#
+#   CompleteRDF.DungeonClear.SetWing
+#       Description: When mod-dungeon-clear is installed, tell it which wing the party queued
+#                    for (lbrs/ubrs, brd-db/brd-uc, mara-*) once the run leader enters. The clear
+#                    itself is never started automatically.
+#       Default:     1 (Enabled)
+#                    0 (Disabled)
 
 CompleteRDF.DungeonClear.SetWing = 1
 
 #
-#    CompleteRDF.RespectProgression
-#        Description: Hide dungeons your mod-individual-progression tier has not unlocked.
-#        Default:     1 (Enabled)
-#                     0 (Disabled)
-#
+#   CompleteRDF.RespectProgression
+#       Description: Hide dungeons that any human party member's mod-individual-progression
+#                    tier has not unlocked.
+#       Default:     1 (Enabled)
+#                    0 (Disabled)
 
 CompleteRDF.RespectProgression = 1
 
 #
-#    CompleteRDF.IgnoreLockReasons
-#        Description: Comma-separated core Dungeon Finder lock codes to ignore. Too-high-level
-#                     locks are always ignored.
-#                       4    = item level too low
-#                       1022 = required quest not completed
-#                       1025 = required item (key) missing
-#                       1034 = required achievement missing
-#        Example:     "4,1025"
-#        Default:     ""
-#
+#   CompleteRDF.IgnoreLockReasons
+#       Description: Comma-separated core Dungeon Finder lock codes to ignore across the party.
+#                    Too-high-level locks are always ignored.
+#                      4    = item level too low
+#                      1022 = required quest not completed
+#                      1025 = required item (key) missing
+#                      1034 = required achievement missing
+#       Example:     "4,1025"
+#       Default:     ""
 
 CompleteRDF.IgnoreLockReasons = ""
+
+#
+#   Co-op Options
+#
+
+#
+#   CompleteRDF.Coop.AllowMemberAlts
+#       Description: Allow every human party member (not only the party leader) to slot their
+#                    own offline characters into open party roles.
+#       Default:     1 (Enabled)
+#                    0 (Disabled - only leader can slot alts)
+
+CompleteRDF.Coop.AllowMemberAlts = 1
+
+#
+#   CompleteRDF.Coop.LeaderOnlyDungeonClear
+#       Description: Restrict the "Start Dungeon Clear" button / .dc on trigger in co-op runs
+#                    to the party leader so members cannot accidentally toggle it.
+#       Default:     1 (Enabled)
+#                    0 (Disabled - any human inside can start it)
+
+CompleteRDF.Coop.LeaderOnlyDungeonClear = 1
+
+#
+#   Group & Tier Difficulty Scaling
+#
+#   Final multipliers inside a Complete RDF instance:
+#     HumanFactorHP  = 1.0 + max(0, HumanCount - 1) * PerExtraHumanHP
+#     HumanFactorDMG = 1.0 + max(0, HumanCount - 1) * PerExtraHumanDMG
+#     TotalHP        = TierHP  * HumanFactorHP  * (isBoss ? BossHPBonus  : 1.0)
+#     TotalDMG       = TierDMG * HumanFactorDMG * (isBoss ? BossDMGBonus : 1.0)
+#
+
+#
+#   CompleteRDF.Scaling.Enable
+#       Description: Enable built-in C++ creature health and damage scaling inside Complete RDF
+#                    dungeon instances based on human player count and selected difficulty tier.
+#       Default:     1 (Enabled)
+#                    0 (Disabled)
+
+CompleteRDF.Scaling.Enable = 1
+
+#
+#   CompleteRDF.Scaling.PerExtraHumanHP
+#   CompleteRDF.Scaling.PerExtraHumanDMG
+#       Description: Additional health and damage multiplier added per extra human player beyond
+#                    the first (e.g. 0.15 = +15% per extra human; 3 humans = +30%).
+#       Default:     0.15 / 0.10
+
+CompleteRDF.Scaling.PerExtraHumanHP = 0.15
+CompleteRDF.Scaling.PerExtraHumanDMG = 0.10
+
+#
+#   CompleteRDF.Scaling.BossHPBonus
+#   CompleteRDF.Scaling.BossDMGBonus
+#       Description: Extra multiplier applied on top of tier and human scaling for dungeon bosses
+#                    when total scaling is active (1.0 = no extra boss modifier).
+#       Default:     1.10 / 1.05
+
+CompleteRDF.Scaling.BossHPBonus = 1.10
+CompleteRDF.Scaling.BossDMGBonus = 1.05
+
+#
+#   Selectable Difficulty Tiers (shown in the CompleteRDF addon UI)
+#   Tier 0 is always "Standard" (1.00x HP / 1.00x DMG).
+#
+
+CompleteRDF.Scaling.Tier1.Name = "Veteran"
+CompleteRDF.Scaling.Tier1.HP = 1.35
+CompleteRDF.Scaling.Tier1.DMG = 1.20
+
+CompleteRDF.Scaling.Tier2.Name = "Heroic+"
+CompleteRDF.Scaling.Tier2.HP = 1.75
+CompleteRDF.Scaling.Tier2.DMG = 1.45
+
+CompleteRDF.Scaling.Tier3.Name = "Mythic"
+CompleteRDF.Scaling.Tier3.HP = 2.35
+CompleteRDF.Scaling.Tier3.DMG = 1.75

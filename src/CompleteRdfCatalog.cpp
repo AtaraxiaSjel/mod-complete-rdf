@@ -1,6 +1,7 @@
 #include "CompleteRdfCatalog.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "LFG.h"
 #include "LFGMgr.h"
 #include "Log.h"
 #include "Player.h"
@@ -12,7 +13,6 @@ namespace CompleteRdf
 {
     namespace
     {
-        // Upper Blackrock Spire is a RAID-type LFGDungeons entry, so the stock finder never lists it. It is a 5-man here.
         constexpr uint32 DUNGEON_UPPER_BLACKROCK_SPIRE = 44;
 
         struct Override
@@ -24,8 +24,6 @@ namespace CompleteRdf
             float o = 0.0f;
         };
 
-        // mod-dungeon-clear wings that are latched by name rather than by the party's position
-        // (DungeonWingRegistry layouts with WingSelect::Explicit).
         char const* DungeonClearWing(uint32 dungeonId)
         {
             switch (dungeonId)
@@ -41,7 +39,6 @@ namespace CompleteRdf
             }
         }
 
-        // The addon protocol separates fields with ',' and entries with ';'.
         std::string SanitizeName(std::string name)
         {
             std::replace(name.begin(), name.end(), ',', ' ');
@@ -76,6 +73,25 @@ namespace CompleteRdf
         {
             return (mapId << 8) | uint32(difficulty);
         }
+
+        uint32 EvaluateSingle(Player* player, DungeonInfo const& dungeon, lfg::LfgLockMap const& locks)
+        {
+            uint32 lock = LOCK_NONE;
+            auto const itr = locks.find(dungeon.entry);
+            if (itr != locks.end())
+                lock = itr->second;
+
+            if (lock == lfg::LFG_LOCKSTATUS_TOO_HIGH_LEVEL || Cfg().ignoreLockReasons.count(lock))
+                lock = LOCK_NONE;
+
+            if (lock == LOCK_NONE && !dungeon.HasEntrance())
+                lock = LOCK_NO_ENTRANCE;
+
+            if (lock == LOCK_NONE && Cfg().respectProgression && !HasProgression(player, dungeon.requiredProgression))
+                lock = LOCK_PROGRESSION;
+
+            return lock;
+        }
     }
 
     Catalog& Catalog::Instance()
@@ -98,8 +114,6 @@ namespace CompleteRdf
             if (!dbc)
                 continue;
 
-            // What the stock finder lists: normal and heroic 5-man dungeons in the classic/TBC/WotLK random pools.
-            // Holiday bosses are seasonal and raids live in other groups.
             bool listed = (dbc->TypeID == lfg::LFG_TYPE_DUNGEON || dbc->TypeID == lfg::LFG_TYPE_HEROIC) &&
                           dbc->GroupID >= 1 && dbc->GroupID <= 5 && !(dbc->Flags & lfg::LFG_FLAG_SEASONAL);
             if (dbc->ID == DUNGEON_UPPER_BLACKROCK_SPIRE)
@@ -178,31 +192,46 @@ namespace CompleteRdf
 
     std::vector<std::pair<DungeonInfo const*, uint32>> Catalog::Evaluate(Player* player) const
     {
-        // The core's own lock reasons: expansion, disabled maps, heroic lockouts, keys, attunement quests, item level.
         sLFGMgr->InitializeLockedDungeons(player);
         lfg::LfgLockMap const locks = sLFGMgr->GetLockedDungeons(player->GetGUID());
 
         std::vector<std::pair<DungeonInfo const*, uint32>> result;
         result.reserve(_dungeons.size());
+        for (DungeonInfo const& dungeon : _dungeons)
+            result.emplace_back(&dungeon, EvaluateSingle(player, dungeon, locks));
+        return result;
+    }
+
+    std::vector<PartyDungeonEval> Catalog::EvaluateParty(std::vector<Player*> const& humans) const
+    {
+        std::vector<lfg::LfgLockMap> lockMaps;
+        lockMaps.reserve(humans.size());
+        for (Player* human : humans)
+        {
+            sLFGMgr->InitializeLockedDungeons(human);
+            lockMaps.push_back(sLFGMgr->GetLockedDungeons(human->GetGUID()));
+        }
+
+        std::vector<PartyDungeonEval> result;
+        result.reserve(_dungeons.size());
 
         for (DungeonInfo const& dungeon : _dungeons)
         {
-            uint32 lock = LOCK_NONE;
-            auto const itr = locks.find(dungeon.entry);
-            if (itr != locks.end())
-                lock = itr->second;
+            PartyDungeonEval eval;
+            eval.dungeon = &dungeon;
 
-            // Lower-level dungeons are the point of this module; mod-autobalance scales them to the party.
-            if (lock == lfg::LFG_LOCKSTATUS_TOO_HIGH_LEVEL || Cfg().ignoreLockReasons.count(lock))
-                lock = LOCK_NONE;
+            for (std::size_t i = 0; i < humans.size(); ++i)
+            {
+                uint32 const lock = EvaluateSingle(humans[i], dungeon, lockMaps[i]);
+                if (lock != LOCK_NONE)
+                {
+                    eval.lock = lock;
+                    eval.blockerName = humans[i]->GetName();
+                    break;
+                }
+            }
 
-            if (lock == LOCK_NONE && !dungeon.HasEntrance())
-                lock = LOCK_NO_ENTRANCE;
-
-            if (lock == LOCK_NONE && Cfg().respectProgression && !HasProgression(player, dungeon.requiredProgression))
-                lock = LOCK_PROGRESSION;
-
-            result.emplace_back(&dungeon, lock);
+            result.push_back(std::move(eval));
         }
 
         return result;

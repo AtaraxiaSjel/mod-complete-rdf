@@ -1,7 +1,6 @@
 #include "CompleteRdfComms.h"
 #include "Chat.h"
 #include "Player.h"
-#include "SharedDefines.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
 
@@ -10,12 +9,13 @@ namespace CompleteRdf::Comms
     namespace
     {
         constexpr std::string_view ENVELOPE = "CRDF\t";
-        // The client drops chat packets whose text exceeds 255 bytes; leave headroom for the envelope.
+
+        // The 3.3.5 client drops chat packets whose text exceeds 255 bytes; leave headroom for the envelope.
         constexpr std::size_t MAX_WIRE = 250;
 
         void SendWire(Player* player, std::string const& wire)
         {
-            if (!player || !player->GetSession())
+            if (!player || !player->GetSession() || player->GetSession()->IsHeadless())
                 return;
 
             WorldPacket data;

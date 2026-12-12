@@ -1,12 +1,19 @@
 #include "Chat.h"
 #include "ChatCommand.h"
+#include "Creature.h"
+#include "Group.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "ScriptMgr.h"
+#include "Unit.h"
 #include "CompleteRdfCatalog.h"
 #include "CompleteRdfComms.h"
 #include "CompleteRdfConfig.h"
 #include "CompleteRdfMgr.h"
+#include "CompleteRdfRoles.h"
+#include "CompleteRdfScaling.h"
+#include "StringConvert.h"
 #include "StringFormat.h"
 #include "WorldSession.h"
 
@@ -26,7 +33,6 @@ public:
         Cfg().Load();
     }
 
-    // The LFG manager has loaded its dungeons and entrances by now.
     void OnStartup() override
     {
         Catalog::Instance().Load();
@@ -48,7 +54,6 @@ public:
         PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT
     }) { }
 
-    // Bot sessions are headless; only the human has runs to resume.
     void OnPlayerLogin(Player* player) override
     {
         if (Cfg().enable && !player->GetSession()->IsHeadless())
@@ -61,7 +66,6 @@ public:
             Mgr::Instance().OnLogout(player);
     }
 
-    // The addon whispers itself; swallow those messages so they are never delivered.
     bool OnPlayerCanUseChat(Player* player, uint32 /*type*/, uint32 language, std::string& msg, Player* receiver) override
     {
         std::string body;
@@ -79,13 +83,89 @@ public:
     CompleteRdfGlobalScript() :
         GlobalScript("CompleteRdfGlobalScript", { GLOBALHOOK_ON_AFTER_UPDATE_ENCOUNTER_STATE }) { }
 
-    // Runs on the map thread; the manager queues it for the world thread.
     void OnAfterUpdateEncounterState(Map* map, EncounterCreditType /*type*/, uint32 /*creditEntry*/, Unit* /*source*/,
         Difficulty /*difficulty*/, std::list<DungeonEncounter const*> const* /*encounters*/, uint32 dungeonCompleted,
         bool /*updated*/) override
     {
         if (Cfg().enable && dungeonCompleted && map->IsDungeon())
             Mgr::Instance().OnEncounterCredit(map, dungeonCompleted);
+    }
+};
+
+class CompleteRdfAllCreatureScript : public AllCreatureScript
+{
+public:
+    CompleteRdfAllCreatureScript() : AllCreatureScript("CompleteRdfAllCreatureScript") { }
+
+    void OnCreatureAddWorld(Creature* creature) override
+    {
+        Scaling::Instance().OnCreatureAddWorld(creature);
+    }
+};
+
+class CompleteRdfUnitScript : public UnitScript
+{
+public:
+    CompleteRdfUnitScript() : UnitScript("CompleteRdfUnitScript", true, {
+        UNITHOOK_MODIFY_MELEE_DAMAGE,
+        UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN,
+        UNITHOOK_MODIFY_PERIODIC_DAMAGE_AURAS_TICK
+    }) { }
+
+    void ModifyMeleeDamage(Unit* target, Unit* attacker, uint32& damage) override
+    {
+        Scaling::Instance().ScaleOutgoingMelee(target, attacker, damage);
+    }
+
+    void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* /*spellInfo*/) override
+    {
+        Scaling::Instance().ScaleOutgoingSpell(target, attacker, damage);
+    }
+
+    void ModifyPeriodicDamageAurasTick(Unit* target, Unit* attacker, uint32& damage, SpellInfo const* /*spellInfo*/) override
+    {
+        Scaling::Instance().ScaleOutgoingPeriodic(target, attacker, damage);
+    }
+};
+
+class CompleteRdfGroupScript : public GroupScript
+{
+public:
+    CompleteRdfGroupScript() : GroupScript("CompleteRdfGroupScript", {
+        GROUPHOOK_ON_ADD_MEMBER,
+        GROUPHOOK_ON_REMOVE_MEMBER,
+        GROUPHOOK_ON_CHANGE_LEADER
+    }) { }
+
+    void NotifyHumans(Group* group, ObjectGuid extraGuid = ObjectGuid::Empty)
+    {
+        if (!Cfg().enable || !group)
+            return;
+
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* member = ref->GetSource())
+                if (IsHumanPlayer(member))
+                    Mgr::Instance().OnPartyChanged(member);
+
+        if (!extraGuid.IsEmpty())
+            if (Player* extra = ObjectAccessor::FindConnectedPlayer(extraGuid))
+                if (IsHumanPlayer(extra) && !group->IsMember(extraGuid))
+                    Mgr::Instance().OnPartyChanged(extra);
+    }
+
+    void OnAddMember(Group* group, ObjectGuid /*guid*/) override
+    {
+        NotifyHumans(group);
+    }
+
+    void OnRemoveMember(Group* group, ObjectGuid guid, RemoveMethod /*method*/, ObjectGuid /*kicker*/, char const* /*reason*/) override
+    {
+        NotifyHumans(group, guid);
+    }
+
+    void OnChangeLeader(Group* group, ObjectGuid /*newLeaderGuid*/, ObjectGuid /*oldLeaderGuid*/) override
+    {
+        NotifyHumans(group);
     }
 };
 
@@ -102,6 +182,7 @@ public:
         {
             { "list",   HandleList,   SEC_PLAYER,        Console::No },
             { "party",  HandleParty,  SEC_PLAYER,        Console::No },
+            { "tier",   HandleTier,   SEC_PLAYER,        Console::No },
             { "queue",  HandleQueue,  SEC_PLAYER,        Console::No },
             { "random", HandleRandom, SEC_PLAYER,        Console::No },
             { "enter",  HandleEnter,  SEC_PLAYER,        Console::No },
@@ -133,16 +214,27 @@ public:
         if (!player)
             return false;
 
-        uint32 available = 0;
-        for (auto const& [dungeon, lock] : Catalog::Instance().Evaluate(player))
+        std::vector<Player*> humans;
+        humans.push_back(player);
+        if (Group* group = player->GetGroup())
         {
-            if (lock != LOCK_NONE)
+            humans.clear();
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                if (Player* m = ref->GetSource())
+                    if (IsHumanPlayer(m))
+                        humans.push_back(m);
+        }
+
+        uint32 available = 0;
+        for (PartyDungeonEval const& eval : Catalog::Instance().EvaluateParty(humans))
+        {
+            if (eval.lock != LOCK_NONE)
                 continue;
             ++available;
-            handler->PSendSysMessage("  [{}] {}{} (levels {}-{})", dungeon->id, dungeon->name,
-                dungeon->heroic ? " |cffff8000Heroic|r" : "", dungeon->minLevel, dungeon->maxLevel);
+            handler->PSendSysMessage("  [{}] {}{} (levels {}-{})", eval.dungeon->id, eval.dungeon->name,
+                eval.dungeon->heroic ? " |cffff8000Heroic|r" : "", eval.dungeon->minLevel, eval.dungeon->maxLevel);
         }
-        handler->PSendSysMessage("{} dungeons available. Queue with .rdf queue <id> or .rdf random [heroic].",
+        handler->PSendSysMessage("{} dungeons available for your party. Queue with .rdf queue <id> or .rdf random [heroic].",
             available);
         return true;
     }
@@ -158,7 +250,37 @@ public:
         return true;
     }
 
-    static bool HandleQueue(ChatHandler* handler, uint32 dungeonId)
+    static bool HandleTier(ChatHandler* handler, Optional<uint8> tierArg)
+    {
+        Player* player = GetPlayer(handler);
+        if (!player)
+            return false;
+
+        if (!tierArg)
+        {
+            for (uint8 t = 0; t <= MAX_DIFFICULTY_TIER; ++t)
+            {
+                TierConfig const& tc = Cfg().GetTier(t);
+                handler->PSendSysMessage("  Tier {}: {} ({:.2f}x HP, {:.2f}x DMG)", t, tc.name, tc.hpMult, tc.dmgMult);
+            }
+            handler->SendSysMessage(Mgr::Instance().Describe(player));
+            return true;
+        }
+
+        std::string error;
+        if (!Mgr::Instance().SetTier(player, *tierArg, error))
+        {
+            handler->SendSysMessage(error);
+            return false;
+        }
+
+        TierConfig const& tc = Cfg().GetTier(*tierArg);
+        handler->PSendSysMessage("Complete RDF difficulty tier set to {} ({} - {:.2f}x HP, {:.2f}x DMG).",
+            *tierArg, tc.name, tc.hpMult, tc.dmgMult);
+        return true;
+    }
+
+    static bool HandleQueue(ChatHandler* handler, uint32 dungeonId, Optional<uint8> tierArg)
     {
         Player* player = GetPlayer(handler);
         if (!player)
@@ -172,7 +294,14 @@ public:
         }
 
         std::string error;
-        if (!Mgr::Instance().Queue(player, false, dungeon->heroic, 0x7, { dungeonId }, error))
+        uint8 const tier = tierArg.value_or(Mgr::Instance().CurrentTier(player));
+        if (tierArg && !Mgr::Instance().SetTier(player, tier, error))
+        {
+            handler->SendSysMessage(error);
+            return false;
+        }
+
+        if (!Mgr::Instance().Queue(player, false, dungeon->heroic, 0x7, tier, { dungeonId }, error))
         {
             handler->SendSysMessage(error);
             return false;
@@ -180,14 +309,21 @@ public:
         return true;
     }
 
-    static bool HandleRandom(ChatHandler* handler, Optional<std::string> difficulty)
+    static bool HandleRandom(ChatHandler* handler, Optional<std::string> difficulty, Optional<uint8> tierArg)
     {
         Player* player = GetPlayer(handler);
         if (!player)
             return false;
 
         std::string error;
-        if (!Mgr::Instance().Queue(player, true, difficulty && *difficulty == "heroic", 0x7, {}, error))
+        uint8 const tier = tierArg.value_or(Mgr::Instance().CurrentTier(player));
+        if (tierArg && !Mgr::Instance().SetTier(player, tier, error))
+        {
+            handler->SendSysMessage(error);
+            return false;
+        }
+
+        if (!Mgr::Instance().Queue(player, true, difficulty && *difficulty == "heroic", 0x7, tier, {}, error))
         {
             handler->SendSysMessage(error);
             return false;
@@ -245,5 +381,8 @@ void AddSC_complete_rdf_scripts()
     new CompleteRdfWorldScript();
     new CompleteRdfPlayerScript();
     new CompleteRdfGlobalScript();
+    new CompleteRdfAllCreatureScript();
+    new CompleteRdfUnitScript();
+    new CompleteRdfGroupScript();
     new CompleteRdfCommandScript();
 }
