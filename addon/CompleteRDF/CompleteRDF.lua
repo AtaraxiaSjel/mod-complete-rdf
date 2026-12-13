@@ -46,44 +46,68 @@ S.KIND_ALT    = 1
 S.KIND_POOL   = 2
 S.KIND_PLAYER = 3
 
-S.EXPANSIONS = { [0] = "Classic", [1] = "Burning Crusade", [2] = "Wrath of the Lich King" }
-
-S.SPEC_NAMES = {
-    [1] = { [0] = "Arms", "Fury", "Protection" },
-    [2] = { [0] = "Holy", "Protection", "Retribution" },
-    [3] = { [0] = "Beast Mastery", "Marksmanship", "Survival" },
-    [4] = { [0] = "Assassination", "Combat", "Subtlety" },
-    [5] = { [0] = "Discipline", "Holy", "Shadow" },
-    [6] = { [0] = "Blood", "Frost", "Unholy" },
-    [7] = { [0] = "Elemental", "Enhancement", "Restoration" },
-    [8] = { [0] = "Arcane", "Fire", "Frost" },
-    [9] = { [0] = "Affliction", "Demonology", "Destruction" },
-    [11] = { [0] = "Balance", "Feral", "Restoration" },
-}
-
 S.CLASS_TOKENS = {
     [1] = "WARRIOR", [2] = "PALADIN", [3] = "HUNTER", [4] = "ROGUE", [5] = "PRIEST",
     [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE", [9] = "WARLOCK", [11] = "DRUID",
 }
 
-S.LOCK_TEXT = {
-    [1] = "Requires a higher expansion",
-    [2] = "Level is too low",
-    [3] = "Level is too high",
-    [4] = "Item level is too low",
-    [5] = "Item level is too high",
-    [6] = "Locked (heroic lockout or disabled)",
-    [1001] = "Attunement level too low",
-    [1002] = "Attunement level too high",
-    [1022] = "Requires a quest",
-    [1025] = "Requires an item (key)",
-    [1031] = "Not in season",
-    [1034] = "Requires an achievement",
-    [2000] = "Individual progression tier hasn't unlocked this",
-    [2001] = "No entrance known",
-}
+local function ResolveLocaleCode(setting)
+    if setting == "ruRU" or setting == "enUS" then
+        return setting
+    end
+    local client = GetLocale and GetLocale() or "enUS"
+    if client == "ruRU" then
+        return "ruRU"
+    end
+    return "enUS"
+end
+
+function S:ApplyLocale()
+    local setting = CompleteRDFDB and CompleteRDFDB.locale or "auto"
+    local code = ResolveLocaleCode(setting)
+    local loc = CompleteRDF_Locales and (CompleteRDF_Locales[code] or CompleteRDF_Locales.enUS) or {}
+    self.localeCode = code
+    self.L = loc
+    self.EXPANSIONS = loc.EXPANSIONS or {}
+    self.SPEC_NAMES = loc.SPEC_NAMES or {}
+    self.LOCK_TEXT = loc.LOCK_TEXT or {}
+    self:Fire("LOCALE", code)
+end
+
+function S:SetLocale(setting)
+    if not CompleteRDFDB then
+        return
+    end
+    if setting == "ru" or setting == "ruru" then
+        setting = "ruRU"
+    elseif setting == "en" or setting == "enus" then
+        setting = "enUS"
+    elseif setting ~= "ruRU" and setting ~= "enUS" then
+        setting = "auto"
+    end
+    CompleteRDFDB.locale = setting
+    self:ApplyLocale()
+    if setting == "auto" then
+        self:Print(string.format(self.L.LANG_SET_AUTO or "Language: Auto (%s).", self.localeCode))
+    else
+        self:Print(string.format(self.L.LANG_SET_EXPLICIT or "Language: %s.", self.localeCode))
+    end
+end
+
+function S:ToggleLocale()
+    local nextCode = self.localeCode == "ruRU" and "enUS" or "ruRU"
+    self:SetLocale(nextCode)
+end
+
+function S:TierDisplayName(tierName)
+    local names = self.L and self.L.TIER_NAMES
+    return (names and names[tierName]) or tierName
+end
+
+S:ApplyLocale()
 
 local DEFAULTS = {
+    locale = "auto",
     expansions = { [0] = true, [1] = true, [2] = true },
     heroic = false,
     random = false,
@@ -131,7 +155,8 @@ function S:Fire(event, ...)
 end
 
 function S:Print(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff66ccff[Dungeon Finder]|r " .. text)
+    local prefix = (self.L and self.L.CHAT_PREFIX) or "|cff66ccff[Dungeon Finder]|r "
+    DEFAULT_CHAT_FRAME:AddMessage(prefix .. text)
 end
 
 function S:Send(command, payload)
@@ -219,7 +244,7 @@ function S:Queue()
     if not random then
         local ids = self:SelectedIds()
         if #ids == 0 then
-            self:Print("Tick at least one dungeon, or switch to Random.")
+            self:Print((self.L and self.L.ERR_NO_DUNGEON_SELECTED) or "Tick at least one dungeon, or switch to Random.")
             return
         end
         self:SendSelection(ids)
@@ -475,6 +500,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
                 CompleteRDFDB[key] = value
             end
         end
+        S:ApplyLocale()
         S:Fire("LOADED")
     elseif event == "PLAYER_ENTERING_WORLD" then
         S:RequestAll()

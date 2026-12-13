@@ -1,9 +1,11 @@
 ## Interface: 30300
 ## Title: CompleteRDF
 ## Notes: Solo & Co-op Dungeon Finder for AzerothCore with mod-complete-rdf, playerbots, and group scaling.
+## Notes-ruRU: Поиск подземелий (Соло и Кооп) для AzerothCore с mod-complete-rdf, ботами и масштабированием сложности.
 ## Author: mod-complete-rdf
 ## Version: 2.0
 ## SavedVariablesPerCharacter: CompleteRDFDB
 
+Locales.lua
 CompleteRDF.lua
 CompleteRDFUI.lua
